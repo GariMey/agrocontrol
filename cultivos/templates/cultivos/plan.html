@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block titulo %}Plan de cultivo - AgroControl{% endblock %}
+
+{% block contenido %}
+<h2><i class="fas fa-list-check text-success"></i> Plan de cultivo</h2>
+<p class="text-muted">Elija el cultivo y la fecha de siembra. Le doy las fechas de riego, fertilización, fumigación y cosecha.</p>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4"><label class="form-label small">{{ form.cultivo.label }}</label>{{ form.cultivo }}</div>
+            <div class="col-md-3"><label class="form-label small">{{ form.fecha_siembra.label }}</label>{{ form.fecha_siembra }}</div>
+            <div class="col-md-3"><label class="form-label small">{{ form.area_ha.label }} (opcional)</label>{{ form.area_ha }}</div>
+            <div class="col-md-2"><button class="btn btn-success w-100"><i class="fas fa-calendar-check"></i> Generar plan</button></div>
+            {% if form.errors %}<div class="col-12 text-danger small">{{ form.errors }}</div>{% endif %}
+        </form>
+    </div>
+</div>
+
+{% if plan %}
+<div class="row mb-3">
+    <div class="col-md-4 mb-2"><div class="card card-stats h-100"><div class="card-body">
+        <small class="text-muted">Cosecha estimada</small>
+        <div class="h4 mb-0">{{ plan.cosecha|date:"j \d\e F \d\e Y" }}</div>
+        <small>{{ cultivo.dias_a_cosecha }} días después de sembrar</small></div></div></div>
+    {% if plan.produccion %}
+    <div class="col-md-4 mb-2"><div class="card card-stats h-100"><div class="card-body">
+        <small class="text-muted">Producción estimada</small>
+        <div class="h4 mb-0">{{ plan.produccion|floatformat:"0g" }} {{ cultivo.unidad }}</div>
+        <small>con el rendimiento de referencia</small></div></div></div>
+    {% endif %}
+    {% if indice_cosecha and indice_cosecha.indice %}
+    <div class="col-md-4 mb-2"><div class="card card-stats h-100"><div class="card-body">
+        <small class="text-muted">Precio en el mes de cosecha</small>
+        <div class="h4 mb-0">Índice {{ indice_cosecha.indice }}</div>
+        <small>{% if indice_cosecha.indice >= 100 %}por encima{% else %}por debajo{% endif %} del promedio del año · ₡{{ indice_cosecha.promedio|floatformat:"0g" }}</small></div></div></div>
+    {% endif %}
+</div>
+
+{% if plan.fuera_de_epoca %}
+<div class="alert alert-warning"><i class="fas fa-triangle-exclamation"></i>
+    La fecha elegida está fuera de los meses recomendados de siembra ({{ cultivo.meses_siembra_texto }}). Puede haber más plagas, falta de agua o menor rendimiento.</div>
+{% endif %}
+{% if not plan.cosecha_en_epoca %}
+<div class="alert alert-info"><i class="fas fa-circle-info"></i>
+    La cosecha caería fuera de los meses de cosecha habituales ({{ cultivo.meses_cosecha_texto }}). Si es por riego o invernadero puede ser una ventaja de precio.</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-header"><strong>{{ cultivo.nombre|capfirst }}</strong>: cronograma</div>
+    <div class="table-responsive">
+        <table class="table mb-0">
+            <thead><tr><th>Fechas</th><th>Labor</th><th>Qué hacer</th></tr></thead>
+            <tbody>
+            {% for t in plan.tareas %}
+                <tr class="{% if t.fin and t.fin < plan.hoy or not t.fin and t.inicio < plan.hoy %}text-muted{% endif %}">
+                    <td class="text-nowrap">
+                        {{ t.inicio|date:"d M Y" }}{% if t.fin %}<br><small>al {{ t.fin|date:"d M Y" }}</small>{% endif %}
+                    </td>
+                    <td>{% include 'cultivos/_tipo_labor.html' with labor=t.labor %}
+                        {% if t.labor.frecuencia_dias %}<div class="small mt-1">cada {{ t.labor.frecuencia_dias }} días{% if t.veces %} (~{{ t.veces }} veces){% endif %}</div>{% endif %}
+                    </td>
+                    <td class="small">{{ t.labor.descripcion }}{% if t.nota %}<div class="text-info-emphasis mt-1"><i class="fas fa-droplet"></i> {{ t.nota }}</div>{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer small">
+        <strong>Fumigación:</strong> {{ cultivo.plagas }}
+    </div>
+</div>
+{% elif calendario_perenne %}
+<div class="card">
+    <div class="card-header"><strong>{{ cultivo.nombre|capfirst }}</strong> es perenne: calendario anual de labores</div>
+    {% include 'cultivos/_calendario_perenne.html' %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,176 @@
+{% extends 'base.html' %}
+{% block titulo %}Precios e índice estacional - AgroControl{% endblock %}
+
+{% block contenido %}
+<h2><i class="fas fa-chart-column text-success"></i> Precios e índice estacional</h2>
+<p class="text-muted">
+    El índice estacional muestra en qué meses el precio suele estar por encima (más de 100) o por debajo
+    (menos de 100) del promedio del año. Sirve para decidir cuándo sembrar para cosechar en meses de buen precio.
+</p>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-4">
+        <label class="form-label small">Cultivo</label>
+        <select name="cultivo" class="form-select" onchange="this.form.submit()">
+            {% for c in cultivos %}<option value="{{ c.pk }}" {% if c == cultivo %}selected{% endif %}>{{ c.nombre|capfirst }}</option>{% endfor %}
+        </select>
+    </div>
+    <noscript><div class="col-md-2"><button class="btn btn-success">Ver</button></div></noscript>
+</form>
+
+{% if indice %}
+<div class="row mb-3">
+    <div class="col-md-4 mb-2"><div class="card card-stats h-100"><div class="card-body">
+        <small class="text-muted">Mejor mes para vender</small>
+        <div class="h4 mb-0">{{ indice.mejor.nombre }}</div>
+        <small>índice {{ indice.mejor.indice }} · ₡{{ indice.mejor.promedio|floatformat:"0g" }} promedio</small></div></div></div>
+    <div class="col-md-4 mb-2"><div class="card card-stats h-100" style="border-left-color:#c0392b"><div class="card-body">
+        <small class="text-muted">Mes de precio más bajo</small>
+        <div class="h4 mb-0">{{ indice.peor.nombre }}</div>
+        <small>índice {{ indice.peor.indice }} · ₡{{ indice.peor.promedio|floatformat:"0g" }} promedio</small></div></div></div>
+    <div class="col-md-4 mb-2"><div class="card card-stats h-100"><div class="card-body">
+        <small class="text-muted">Promedio anual</small>
+        <div class="h4 mb-0">₡{{ indice.general|floatformat:"0g" }} / {{ cultivo.unidad }}</div>
+        <small>{{ indice.registros }} precios · {{ indice.anios }} año{{ indice.anios|pluralize }}</small></div></div></div>
+</div>
+
+{% if indice.meses_faltantes or indice.anios < 2 %}
+<div class="alert alert-warning small"><i class="fas fa-triangle-exclamation"></i>
+    {% if indice.meses_faltantes %}Faltan precios de {{ indice.meses_faltantes }} mes{{ indice.meses_faltantes|pluralize:"es" }}. {% endif %}
+    {% if indice.anios < 2 %}Con un solo año de datos el índice puede reflejar un año atípico; lo ideal son 3 años o más.{% endif %}
+</div>
+{% endif %}
+
+<div class="card mb-3">
+    <div class="card-header">Índice estacional de {{ cultivo.nombre|lower }} (100 = promedio del año)</div>
+    <div class="card-body">
+        <div style="position:relative; height:300px">
+            <canvas id="grafico-indice" role="img" aria-label="Índice estacional por mes; los datos están en la tabla de abajo"></canvas>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 text-center">
+            <thead><tr><th class="text-start">Mes</th>{% for m in indice.meses %}<th>{{ m.nombre|slice:":3" }}</th>{% endfor %}</tr></thead>
+            <tbody>
+                <tr><th class="text-start">Índice</th>{% for m in indice.meses %}
+                    <td class="{% if m.indice and m.indice >= 105 %}text-success fw-bold{% elif m.indice and m.indice <= 95 %}text-danger fw-bold{% endif %}">{{ m.indice|default:"—" }}</td>{% endfor %}</tr>
+                <tr><th class="text-start">Precio prom. (₡)</th>{% for m in indice.meses %}<td>{{ m.promedio|floatformat:"0g"|default:"—" }}</td>{% endfor %}</tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% elif cultivo %}
+<div class="alert alert-info">
+    <i class="fas fa-circle-info"></i> No hay precios registrados para <strong>{{ cultivo.nombre|lower }}</strong>.
+    Registre precios abajo o importe un archivo. Para un índice confiable necesita precios de los 12 meses, idealmente de 3 años o más.
+    Los precios mayoristas del CENADA se publican en el sitio del <a href="https://www.pima.go.cr" target="_blank" rel="noopener">PIMA</a>.
+</div>
+{% endif %}
+
+<div class="row">
+    <div class="col-lg-6 mb-3">
+        <div class="card h-100">
+            <div class="card-header"><i class="fas fa-plus"></i> Registrar un precio</div>
+            <div class="card-body">
+                {% if user.is_authenticated %}
+                <form method="post" action="{% url 'registrar_precio' %}" class="row g-2">
+                    {% csrf_token %}
+                    {% for campo in form_precio %}
+                    <div class="col-md-6"><label class="form-label small">{{ campo.label }}</label>{{ campo }}</div>
+                    {% endfor %}
+                    <div class="col-12"><button class="btn btn-success btn-sm">Guardar precio</button></div>
+                </form>
+                {% else %}
+                <p class="mb-0"><a href="{% url 'admin:login' %}?next={{ request.get_full_path|urlencode }}">Inicie sesión</a> para registrar precios.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6 mb-3">
+        <div class="card h-100">
+            <div class="card-header"><i class="fas fa-file-import"></i> Importar precios (CSV o Excel)</div>
+            <div class="card-body">
+                <p class="small">Columnas: <code>fecha</code>, <code>cultivo</code>, <code>precio</code> y opcionalmente <code>fuente</code>.
+                    <a href="{% url 'plantilla_precios' %}">Descargar plantilla</a></p>
+                {% if user.is_authenticated %}
+                <form method="post" action="{% url 'importar_precios' %}" enctype="multipart/form-data" class="row g-2">
+                    {% csrf_token %}
+                    <div class="col-md-7">{{ form_importar.archivo }}</div>
+                    <div class="col-md-5">{{ form_importar.fuente }}</div>
+                    <div class="col-12"><button class="btn btn-success btn-sm">Importar</button></div>
+                </form>
+                {% else %}
+                <p class="mb-0"><a href="{% url 'admin:login' %}?next={{ request.get_full_path|urlencode }}">Inicie sesión</a> para importar precios.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if historial %}
+<div class="card">
+    <div class="card-header">Últimos precios de {{ cultivo.nombre|lower }}</div>
+    <table class="table table-sm mb-0">
+        <thead><tr><th>Fecha</th><th class="text-end">Precio</th><th>Fuente</th></tr></thead>
+        {% for p in historial %}
+        <tr><td>{{ p.fecha|date:"d/m/Y" }}</td><td class="text-end">₡{{ p.precio|floatformat:"2g" }}</td><td class="small text-muted">{{ p.fuente }}</td></tr>
+        {% endfor %}
+    </table>
+</div>
+{% endif %}
+{{ grafico|json_script:"datos-grafico" }}
+{% endblock %}
+
+{% block scripts %}
+{% if grafico %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    const datos = JSON.parse(document.getElementById('datos-grafico').textContent);
+    const formato = new Intl.NumberFormat('es-CR');
+    new Chart(document.getElementById('grafico-indice'), {
+        type: 'bar',
+        data: {
+            labels: datos.labels,
+            datasets: [{
+                label: 'Índice estacional',
+                data: datos.indices,
+                base: 100,  // las barras salen de la línea del promedio
+                backgroundColor: '#27ae60',
+                hoverBackgroundColor: '#1e8449',
+                borderRadius: 4,
+                borderSkipped: 'start',
+                maxBarThickness: 36,
+            }],
+        },
+        options: {
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: (ctx) => {
+                            const i = ctx.parsed.y, p = datos.promedios[ctx.dataIndex];
+                            if (i === null) return 'Sin datos';
+                            const dif = Math.round((i - 100) * 10) / 10;
+                            return [`Índice ${i} (${dif >= 0 ? '+' : ''}${dif} % vs promedio)`,
+                                    `Precio promedio: ₡${formato.format(Math.round(p))}`];
+                        },
+                    },
+                },
+            },
+            scales: {
+                x: { grid: { display: false } },
+                y: {
+                    grace: '5%',
+                    grid: { color: (c) => c.tick.value === 100 ? '#2c3e50' : 'rgba(0,0,0,0.06)',
+                            lineWidth: (c) => c.tick.value === 100 ? 2 : 1 },
+                    title: { display: true, text: 'Índice (100 = promedio)' },
+                },
+            },
+        },
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}

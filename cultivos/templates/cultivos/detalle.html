@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+{% block titulo %}{{ cultivo.nombre|capfirst }} - AgroControl{% endblock %}
+
+{% block contenido %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+        <h2 class="mb-0">{{ cultivo.nombre|capfirst }}</h2>
+        <span class="text-muted">{{ cultivo.get_tipo_display }}{% if cultivo.altitud %} · {{ cultivo.altitud }}{% endif %}</span>
+    </div>
+    <div class="text-end">
+        <a href="{% url 'plan' %}?cultivo={{ cultivo.pk }}" class="btn btn-success btn-sm"><i class="fas fa-list-check"></i> Planificar siembra</a>
+        <a href="{% url 'costos' %}?cultivo={{ cultivo.pk }}" class="btn btn-outline-success btn-sm"><i class="fas fa-calculator"></i> Calcular costos</a>
+    </div>
+</div>
+
+{% if cultivo.descripcion %}<p>{{ cultivo.descripcion }}</p>{% endif %}
+
+<div class="row mb-3">
+    <div class="col-md-3 col-6 mb-2"><div class="card card-stats h-100"><div class="card-body py-2">
+        <small class="text-muted">Siembra</small><div class="fw-bold">{{ cultivo.meses_siembra_texto }}</div></div></div></div>
+    <div class="col-md-3 col-6 mb-2"><div class="card card-stats h-100"><div class="card-body py-2">
+        <small class="text-muted">Cosecha</small><div class="fw-bold">{{ cultivo.meses_cosecha_texto }}</div></div></div></div>
+    <div class="col-md-3 col-6 mb-2"><div class="card card-stats h-100"><div class="card-body py-2">
+        <small class="text-muted">Ciclo</small>
+        <div class="fw-bold">{% if cultivo.perenne %}Perenne{% elif cultivo.dias_a_cosecha %}{{ cultivo.dias_a_cosecha }} días a cosecha{% else %}—{% endif %}</div></div></div></div>
+    <div class="col-md-3 col-6 mb-2"><div class="card card-stats h-100"><div class="card-body py-2">
+        <small class="text-muted">Precio actual</small>
+        <div class="fw-bold">{% if cultivo.precio %}₡{{ cultivo.precio|floatformat:"2g" }} / {{ cultivo.unidad }}{% else %}Sin registrar{% endif %}</div></div></div></div>
+</div>
+
+<div class="row">
+    <div class="col-lg-6 mb-3">
+        <div class="card h-100">
+            <div class="card-header"><i class="fas fa-map-location-dot text-success"></i> Dónde se produce mejor</div>
+            <ul class="list-group list-group-flush">
+                {% for z in zonas %}
+                <li class="list-group-item">
+                    <span class="badge {% if z.importancia == 'PRINCIPAL' %}bg-success{% else %}bg-secondary{% endif %} me-1">{{ z.get_importancia_display }}</span>
+                    <strong>{{ z.get_region_display }}</strong>{% if z.cantones %}: {{ z.cantones }}{% endif %}
+                </li>
+                {% empty %}
+                <li class="list-group-item text-muted">Sin zonas registradas.</li>
+                {% endfor %}
+            </ul>
+            {% if cultivo.rendimiento_ha %}
+            <div class="card-footer small">Rendimiento de referencia: <strong>{{ cultivo.rendimiento_ha|floatformat:"0g" }} {{ cultivo.unidad }}/ha</strong> (aproximado; varía según manejo y zona).</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-6 mb-3">
+        <div class="card h-100">
+            <div class="card-header"><i class="fas fa-chart-column text-success"></i> Precios según la época</div>
+            <div class="card-body">
+                {% if indice %}
+                <p class="mb-1">Precio más alto, normalmente en <strong>{{ indice.mejor.nombre|lower }}</strong> (índice {{ indice.mejor.indice }}).</p>
+                <p>Precio más bajo, normalmente en <strong>{{ indice.peor.nombre|lower }}</strong> (índice {{ indice.peor.indice }}).</p>
+                <a href="{% url 'precios' %}?cultivo={{ cultivo.pk }}">Ver índice estacional completo →</a>
+                {% else %}
+                <p class="text-muted">Aún no hay precios registrados para este cultivo.</p>
+                <a href="{% url 'precios' %}?cultivo={{ cultivo.pk }}">Registrar o importar precios →</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-4 mb-3"><div class="card h-100 border-info">
+        <div class="card-header bg-info-subtle"><i class="fas fa-droplet"></i> Riego</div>
+        <div class="card-body small">{{ cultivo.riego|default:"Sin información."|linebreaksbr }}</div></div></div>
+    <div class="col-lg-4 mb-3"><div class="card h-100 border-success">
+        <div class="card-header bg-success-subtle"><i class="fas fa-flask"></i> Fertilización</div>
+        <div class="card-body small">{{ cultivo.fertilizacion|default:"Sin información."|linebreaksbr }}</div></div></div>
+    <div class="col-lg-4 mb-3"><div class="card h-100 border-danger">
+        <div class="card-header bg-danger-subtle"><i class="fas fa-spray-can"></i> Plagas y fumigación</div>
+        <div class="card-body small">{{ cultivo.plagas|default:"Sin información."|linebreaksbr }}</div></div></div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header"><i class="fas fa-list-check text-success"></i> Labores del cultivo</div>
+    {% if labores_ciclo %}
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead><tr><th>Cuándo (días desde la siembra)</th><th>Labor</th><th>Detalle</th></tr></thead>
+            <tbody>
+            {% for l in labores_ciclo %}
+                <tr>
+                    <td class="text-nowrap">
+                        {% if l.dia_inicio < 0 %}{{ l.dia_inicio }}{% else %}Día {{ l.dia_inicio }}{% endif %}{% if l.dia_fin is not None %} a {{ l.dia_fin }}{% endif %}
+                        {% if l.frecuencia_dias %}<br><small class="text-muted">cada {{ l.frecuencia_dias }} días</small>{% endif %}
+                    </td>
+                    <td>{% include 'cultivos/_tipo_labor.html' with labor=l %}</td>
+                    <td class="small">{{ l.descripcion }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer small text-muted">Los días negativos son antes de sembrar. <a href="{% url 'plan' %}?cultivo={{ cultivo.pk }}">Convierta esto en fechas con el plan de cultivo.</a></div>
+    {% elif calendario_perenne %}
+    {% include 'cultivos/_calendario_perenne.html' %}
+    {% else %}
+    <div class="card-body text-muted">Sin labores registradas.</div>
+    {% endif %}
+</div>
+
+{% if ultimos_precios %}
+<div class="card">
+    <div class="card-header">Últimos precios registrados</div>
+    <table class="table table-sm mb-0">
+        {% for p in ultimos_precios %}
+        <tr><td>{{ p.fecha|date:"d/m/Y" }}</td><td class="text-end">₡{{ p.precio|floatformat:"2g" }}</td><td class="text-muted small">{{ p.fuente }}</td></tr>
+        {% endfor %}
+    </table>
+</div>
+{% endif %}
+{% endblock %}

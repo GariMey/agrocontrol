@@ -1,0 +1,16 @@
+<div class="table-responsive">
+    <table class="table table-sm table-bordered mb-0 cal">
+        <thead>
+            <tr><th class="nombre">Labor</th>{% for m, nombre in meses %}<th>{{ nombre|slice:":3" }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody>
+        {% for fila in calendario_perenne %}
+            <tr>
+                <td class="nombre">{% include 'cultivos/_tipo_labor.html' with labor=fila.labor %}<div class="small text-muted text-wrap" style="max-width:280px">{{ fila.labor.descripcion }}</div></td>
+                {% for activo in fila.meses %}<td class="{% if activo %}s{% endif %}">{% if activo %}●{% endif %}</td>{% endfor %}
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+<div class="card-footer small text-muted">Cultivo perenne: las labores se repiten cada año en los meses marcados.</div>

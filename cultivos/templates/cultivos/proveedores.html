@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block titulo %}Proveedores y laboratorios - AgroControl{% endblock %}
+
+{% block contenido %}
+<h2><i class="fas fa-store text-success"></i> Semillas, agroquímicos y análisis de suelo</h2>
+<p class="text-muted">Instituciones públicas de referencia y los proveedores que usted agregue (agroservicios, cooperativas, laboratorios privados).</p>
+
+<div class="row mb-3">
+    <div class="col-md-4 mb-2"><div class="card h-100 border-success"><div class="card-body small">
+        <h6><i class="fas fa-seedling text-success"></i> Semillas</h6>
+        Compre semilla certificada. La Oficina Nacional de Semillas registra a quienes la comercializan.</div></div></div>
+    <div class="col-md-4 mb-2"><div class="card h-100 border-danger"><div class="card-body small">
+        <h6><i class="fas fa-spray-can text-danger"></i> Agroquímicos</h6>
+        Antes de comprar, verifique en el SFE que el producto esté registrado para su cultivo, y respete dosis y período de carencia.</div></div></div>
+    <div class="col-md-4 mb-2"><div class="card h-100 border-warning"><div class="card-body small">
+        <h6><i class="fas fa-vial text-warning"></i> Análisis de suelo</h6>
+        Hágalo 1–2 meses antes de sembrar: tome 15–20 submuestras en zigzag a 20 cm de profundidad, mézclelas y envíe aproximadamente 1 kg al laboratorio.</div></div></div>
+</div>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-4"><label class="form-label small">Servicio</label>{{ form.servicio }}</div>
+    <div class="col-md-4"><label class="form-label small">Región</label>{{ form.region }}</div>
+    <div class="col-md-4"><button class="btn btn-success btn-sm"><i class="fas fa-filter"></i> Filtrar</button>
+        <a href="{% url 'proveedores' %}" class="btn btn-link btn-sm">Limpiar</a>
+        <a href="/admin/cultivos/proveedor/add/" class="btn btn-outline-success btn-sm"><i class="fas fa-plus"></i> Agregar proveedor</a></div>
+</form>
+
+<div class="row">
+    {% for p in proveedores %}
+    <div class="col-lg-6 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <h6 class="card-title mb-1">{{ p.nombre }}
+                    {% if p.es_institucion %}<span class="badge bg-primary-subtle text-primary-emphasis">Institución</span>{% endif %}</h6>
+                <div class="mb-2">{% for s in p.servicios %}<span class="badge bg-success-subtle text-success-emphasis me-1">{{ s }}</span>{% endfor %}
+                    <span class="badge bg-light text-dark border">{{ p.get_region_display }}</span></div>
+                {% if p.notas %}<p class="small mb-2">{{ p.notas }}</p>{% endif %}
+                <ul class="list-unstyled small mb-0">
+                    {% if p.direccion %}<li><i class="fas fa-location-dot text-muted"></i> {{ p.direccion }}</li>{% endif %}
+                    {% if p.telefono %}<li><i class="fas fa-phone text-muted"></i> <a href="tel:{{ p.telefono|cut:' '|cut:'-' }}">{{ p.telefono }}</a></li>{% endif %}
+                    {% if p.sitio_web %}<li><i class="fas fa-globe text-muted"></i> <a href="{{ p.sitio_web }}" target="_blank" rel="noopener">{{ p.sitio_web }}</a></li>{% endif %}
+                </ul>
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col"><div class="alert alert-info">No hay proveedores con esos filtros.</div></div>
+    {% endfor %}
+</div>
+<p class="small text-muted">Los datos de contacto y servicios de las instituciones pueden cambiar; confírmelos en su sitio web.</p>
+{% endblock %}

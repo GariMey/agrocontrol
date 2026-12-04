@@ -1,226 +1,306 @@
 # cultivos/views.py
-from django.shortcuts import render, get_object_or_404
-from django.db.models import Sum, Avg, Max, Min, Count
-from django.http import JsonResponse, HttpResponse
-from django.utils import timezone
-from .models import Cultivo, HistorialPrecio
-import openpyxl
-from datetime import datetime
+import csv
+from collections import Counter
 
-# Vista para la página de inicio
+import openpyxl
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db.models import Avg, Max, Sum
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from .constantes import MESES, NOMBRE_MES, REGIONES, epoca
+from .forms import (
+    CostosForm, FiltroCultivosForm, FiltroProveedoresForm, ImportarPreciosForm, PlanForm,
+    RegistrarPrecioForm,
+)
+from .models import Cultivo, HistorialPrecio, Proveedor, ZonaProduccion
+from .servicios import (
+    actualizar_precio_actual, calcular_costos, calendario_perenne, importar_precios,
+    indice_estacional, plan_cultivo,
+)
+
+
 def inicio(request):
-    """Vista para la página de inicio"""
-    total_cultivos = Cultivo.objects.count()
-    cultivos_recientes = Cultivo.objects.order_by('-id')[:5]
-    
-    # Obtener precios recientes para el gráfico simple
-    cultivos = Cultivo.objects.all()[:10]
-    
+    mes = timezone.localdate().month
+    cultivos = list(Cultivo.objects.all())
     context = {
-        'total_cultivos': total_cultivos,
-        'cultivos_recientes': cultivos_recientes,
-        'cultivos': cultivos,
-        'titulo': 'Inicio - AgroControl'
+        'titulo': 'Inicio - AgroControl',
+        'mes': NOMBRE_MES[mes],
+        'epoca': epoca(mes),
+        'total_cultivos': len(cultivos),
+        'sembrar': [c for c in cultivos if mes in c.meses_siembra],
+        'cosechar': [c for c in cultivos if mes in c.meses_cosecha],
+        'total_precios': HistorialPrecio.objects.count(),
+        'total_proveedores': Proveedor.objects.count(),
     }
     return render(request, 'inicio.html', context)
 
-# Vista para listar todos los cultivos
+
 def lista_cultivos(request):
-    """Vista para listar todos los cultivos"""
-    cultivos = Cultivo.objects.all().order_by('nombre')
-    
-    context = {
+    form = FiltroCultivosForm(request.GET or None)
+    cultivos = Cultivo.objects.all()
+    mes = None
+    if form.is_valid():
+        datos = form.cleaned_data
+        if datos['q']:
+            cultivos = cultivos.filter(nombre__icontains=datos['q'])
+        if datos['tipo']:
+            cultivos = cultivos.filter(tipo=datos['tipo'])
+        if datos['region']:
+            cultivos = cultivos.filter(zonas__region=datos['region']).distinct()
+        mes = datos['mes_siembra']
+    cultivos = list(cultivos)
+    if mes:  # JSONField no admite __contains en SQLite
+        cultivos = [c for c in cultivos if mes in c.meses_siembra]
+    return render(request, 'cultivos/lista.html', {
+        'titulo': 'Cultivos - AgroControl', 'cultivos': cultivos, 'form': form,
+        'total_cultivos': len(cultivos),
+    })
+
+
+def buscar_cultivos(request):
+    """Ruta antigua: la búsqueda ahora está en la lista de cultivos."""
+    url = reverse('lista_cultivos')
+    return redirect(f'{url}?{request.GET.urlencode()}' if request.GET else url)
+
+
+def detalle_cultivo(request, pk):
+    cultivo = get_object_or_404(Cultivo, pk=pk)
+    return render(request, 'cultivos/detalle.html', {
+        'cultivo': cultivo,
+        'zonas': cultivo.zonas.all(),
+        'labores_ciclo': cultivo.labores.filter(dia_inicio__isnull=False),
+        'calendario_perenne': calendario_perenne(cultivo),
+        'meses': MESES,
+        'indice': indice_estacional(cultivo),
+        'ultimos_precios': cultivo.historial_precios.all()[:8],
+    })
+
+
+def calendario_siembra(request):
+    form = FiltroCultivosForm(request.GET or None)
+    cultivos = Cultivo.objects.all()
+    if form.is_valid():
+        if form.cleaned_data['tipo']:
+            cultivos = cultivos.filter(tipo=form.cleaned_data['tipo'])
+        if form.cleaned_data['region']:
+            cultivos = cultivos.filter(zonas__region=form.cleaned_data['region']).distinct()
+    mes_actual = timezone.localdate().month
+    filas = [{
+        'cultivo': c,
+        'celdas': [{'siembra': m in c.meses_siembra, 'cosecha': m in c.meses_cosecha, 'actual': m == mes_actual}
+                   for m, _ in MESES],
+    } for c in cultivos]
+    encabezado = [{'mes': m, 'nombre': n[:3], 'epoca': epoca(m), 'actual': m == mes_actual} for m, n in MESES]
+    return render(request, 'cultivos/calendario.html', {
+        'filas': filas, 'encabezado': encabezado, 'form': form, 'total_cultivos': len(filas),
+    })
+
+
+def plan(request):
+    form = PlanForm(request.GET or None)
+    context = {'form': form}
+    if form.is_valid():
+        cultivo = form.cleaned_data['cultivo']
+        context['cultivo'] = cultivo
+        if cultivo.perenne or not cultivo.dias_a_cosecha:
+            context['calendario_perenne'] = calendario_perenne(cultivo)
+            context['meses'] = MESES
+        else:
+            context['plan'] = plan_cultivo(cultivo, form.cleaned_data['fecha_siembra'], form.cleaned_data['area_ha'])
+            indice = indice_estacional(cultivo)
+            cosecha = context['plan']['cosecha']
+            if indice and cosecha:
+                context['indice_cosecha'] = indice['meses'][cosecha.month - 1]
+                context['indice'] = indice
+    return render(request, 'cultivos/plan.html', context)
+
+
+def regiones(request):
+    zonas = ZonaProduccion.objects.select_related('cultivo')
+    por_region = {codigo: [] for codigo, _ in REGIONES}
+    for z in zonas:
+        por_region[z.region].append(z)
+    return render(request, 'cultivos/regiones.html', {
+        'regiones': [(nombre, por_region[codigo]) for codigo, nombre in REGIONES],
+    })
+
+
+def precios(request):
+    cultivos = Cultivo.objects.all()
+    cultivo = None
+    if request.GET.get('cultivo'):
+        cultivo = Cultivo.objects.filter(pk=request.GET['cultivo']).first()
+    if cultivo is None:
+        cultivo = cultivos.filter(historial_precios__isnull=False).first() or cultivos.first()
+
+    indice = indice_estacional(cultivo) if cultivo else None
+    grafico = None
+    if indice:
+        grafico = {
+            'labels': [m['nombre'][:3] for m in indice['meses']],
+            'indices': [m['indice'] for m in indice['meses']],
+            'promedios': [float(m['promedio']) if m['promedio'] is not None else None for m in indice['meses']],
+        }
+    return render(request, 'cultivos/precios.html', {
         'cultivos': cultivos,
-        'total_cultivos': cultivos.count(),
-        'titulo': 'Lista de Cultivos - AgroControl'
-    }
-    return render(request, 'cultivos/lista.html', context)
+        'cultivo': cultivo,
+        'indice': indice,
+        'grafico': grafico,
+        'historial': cultivo.historial_precios.all()[:20] if cultivo else [],
+        'form_precio': RegistrarPrecioForm(initial={'cultivo': cultivo, 'fecha': timezone.localdate()}),
+        'form_importar': ImportarPreciosForm(),
+    })
 
-# API para datos de gráficos
+
+@login_required
+@require_POST
+def registrar_precio(request):
+    form = RegistrarPrecioForm(request.POST)
+    if form.is_valid():
+        registro = form.save()
+        actualizar_precio_actual(registro.cultivo)
+        messages.success(request, f'Precio de {registro.cultivo} registrado.')
+        return redirect(f"{reverse('precios')}?cultivo={registro.cultivo.pk}")
+    for errores in form.errors.values():
+        for error in errores:
+            messages.error(request, error)
+    return redirect('precios')
+
+
+@login_required
+@require_POST
+def importar_precios_view(request):
+    form = ImportarPreciosForm(request.POST, request.FILES)
+    if not form.is_valid():
+        for errores in form.errors.values():
+            for error in errores:
+                messages.error(request, error)
+        return redirect('precios')
+    cantidad, errores = importar_precios(form.cleaned_data['archivo'], form.cleaned_data['fuente'])
+    if errores:
+        messages.error(request, 'No se importó nada. Corrija el archivo: ' + ' | '.join(errores))
+    else:
+        messages.success(request, f'Se importaron {cantidad} precios.')
+    return redirect('precios')
+
+
+def plantilla_precios(request):
+    respuesta = HttpResponse(content_type='text/csv; charset=utf-8')
+    respuesta['Content-Disposition'] = 'attachment; filename=plantilla_precios.csv'
+    respuesta.write('﻿')  # BOM para que Excel lea bien las tildes
+    escritor = csv.writer(respuesta)
+    escritor.writerow(['fecha', 'cultivo', 'precio', 'fuente'])
+    primero = Cultivo.objects.first()
+    if primero:
+        escritor.writerow([timezone.localdate().isoformat(), primero.nombre, '500', 'PIMA-CENADA'])
+    return respuesta
+
+
+def costos(request):
+    if set(request.GET) <= {'cultivo'}:  # llegada desde la ficha: solo preseleccionar el cultivo
+        form = CostosForm(initial={'cultivo': request.GET.get('cultivo')})
+    else:
+        form = CostosForm(request.GET)
+    context = {'form': form}
+    if form.is_valid():
+        cultivo = form.cleaned_data['cultivo']
+        indice = indice_estacional(cultivo)
+        context.update(cultivo=cultivo, resultado=calcular_costos(cultivo, form.cleaned_data, indice), indice=indice)
+    return render(request, 'cultivos/costos.html', context)
+
+
+def proveedores(request):
+    form = FiltroProveedoresForm(request.GET or None)
+    lista = Proveedor.objects.all()
+    if form.is_valid():
+        if form.cleaned_data['servicio']:
+            lista = lista.filter(**{form.cleaned_data['servicio']: True})
+        if form.cleaned_data['region']:
+            lista = lista.filter(region__in=[form.cleaned_data['region'], 'NACIONAL'])
+    return render(request, 'cultivos/proveedores.html', {'form': form, 'proveedores': lista})
+
+
 def estadisticas_api(request):
-    """API para datos de gráficos"""
     cultivos = Cultivo.objects.all()
-    
-    precios_data = {
-        'labels': [c.nombre for c in cultivos],
-        'precios': [float(c.precio) for c in cultivos],
-        'cantidades': [c.cantidad for c in cultivos]
-    }
-    
-    stats = {
-        'total_cultivos': cultivos.count(),
-        'precio_promedio': cultivos.aggregate(Avg('precio'))['precio__avg'] or 0,
-        'cantidad_total': cultivos.aggregate(Sum('cantidad'))['cantidad__sum'] or 0,
-        'precio_maximo': cultivos.aggregate(Max('precio'))['precio__max'] or 0,
-    }
-    
-    return JsonResponse({'precios': precios_data, 'stats': stats})
+    return JsonResponse({
+        'precios': {
+            'labels': [c.nombre for c in cultivos],
+            'precios': [float(c.precio or 0) for c in cultivos],
+            'cantidades': [c.cantidad for c in cultivos],
+        },
+        'stats': {
+            'total_cultivos': cultivos.count(),
+            'precio_promedio': cultivos.aggregate(Avg('precio'))['precio__avg'] or 0,
+            'cantidad_total': cultivos.aggregate(Sum('cantidad'))['cantidad__sum'] or 0,
+            'precio_maximo': cultivos.aggregate(Max('precio'))['precio__max'] or 0,
+        },
+    })
 
-# Dashboard completo
+
 def dashboard_completo(request):
-    """Dashboard con estadísticas"""
     cultivos = Cultivo.objects.all()
-    total_cultivos = cultivos.count()
-    
-    # Estadísticas básicas
-    precio_promedio = cultivos.aggregate(Avg('precio'))['precio__avg'] or 0
-    cantidad_total = cultivos.aggregate(Sum('cantidad'))['cantidad__sum'] or 0
-    precio_maximo = cultivos.aggregate(Max('precio'))['precio__max'] or 0
-    
-    # Calcular valor total del inventario
-    valor_total = sum(c.precio * c.cantidad for c in cultivos) if cultivos else 0
-    
-    # Cultivos por temporada
-    temporadas_data = {}
-    for cultivo in cultivos:
-        temp = cultivo.get_temporada_siembra_display()
-        temporadas_data[temp] = temporadas_data.get(temp, 0) + 1
-    
-    # Cultivos por tipo
-    tipos_data = {}
-    for cultivo in cultivos:
-        tipo = cultivo.get_tipo_display()
-        tipos_data[tipo] = tipos_data.get(tipo, 0) + 1
-    
-    # Top cultivos por valor
-    cultivos_lista = list(cultivos)
-    cultivos_lista.sort(key=lambda x: x.precio * x.cantidad, reverse=True)
-    top_cultivos = cultivos_lista[:5]
-    
+    lista = list(cultivos)
+    totales = cultivos.aggregate(Avg('precio'), Sum('cantidad'), Max('precio'))
+    regiones_principales = Counter(
+        z.get_region_display() for z in ZonaProduccion.objects.filter(importancia='PRINCIPAL')
+    )
     context = {
-        'total_cultivos': total_cultivos,
-        'precio_promedio': round(precio_promedio, 2),
-        'cantidad_total': cantidad_total,
-        'precio_maximo': round(precio_maximo, 2),
-        'valor_total_inventario': round(valor_total, 2),
-        'temporadas': temporadas_data,
-        'tipos': tipos_data,
-        'cultivo_mas_caro': cultivos.order_by('-precio').first(),
-        'top_cultivos': top_cultivos,
+        'total_cultivos': len(lista),
+        'precio_promedio': round(totales['precio__avg'] or 0, 2),
+        'cantidad_total': totales['cantidad__sum'] or 0,
+        'precio_maximo': round(totales['precio__max'] or 0, 2),
+        'valor_total_inventario': round(sum(c.valor_total for c in lista), 2),
+        'regiones': dict(regiones_principales.most_common()),
+        'tipos': dict(Counter(c.get_tipo_display() for c in lista)),
+        'cultivo_mas_caro': cultivos.exclude(precio__isnull=True).order_by('-precio').first(),
+        'top_cultivos': sorted(lista, key=lambda c: c.valor_total, reverse=True)[:5],
         'cultivos_recientes': cultivos.order_by('-id')[:5],
     }
     return render(request, 'dashboard.html', context)
 
-# Búsqueda y filtros avanzados
-def buscar_cultivos(request):
-    """Búsqueda y filtros avanzados"""
-    cultivos = Cultivo.objects.all()
-    
-    query = request.GET.get('q', '')
-    if query:
-        cultivos = cultivos.filter(nombre__icontains=query)
-    
-    temporada = request.GET.get('temporada', '')
-    if temporada:
-        cultivos = cultivos.filter(temporada_siembra=temporada)
-    
-    tipo = request.GET.get('tipo', '')
-    if tipo:
-        cultivos = cultivos.filter(tipo=tipo)
-    
-    precio_min = request.GET.get('precio_min', '')
-    precio_max = request.GET.get('precio_max', '')
-    if precio_min:
-        cultivos = cultivos.filter(precio__gte=precio_min)
-    if precio_max:
-        cultivos = cultivos.filter(precio__lte=precio_max)
-    
-    context = {
-        'cultivos': cultivos,
-        'total_cultivos': cultivos.count(),
-        'query': query,
-        'tipos': Cultivo.TIPOS,
-        'temporadas': Cultivo.TEMPORADAS,
-    }
-    return render(request, 'cultivos/buscar.html', context)
 
-# Exportar a Excel
 def exportar_excel(request):
-    """Exportar cultivos a Excel"""
-    cultivos = Cultivo.objects.all()
-    
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = "Cultivos"
-    
-    headers = ['Nombre', 'Tipo', 'Región', 'Precio', 'Cantidad', 'Valor Total', 'Temporada de Siembra', 'Temporada de Cosecha']
-    ws.append(headers)
-    
-    for c in cultivos:
+    ws.title = 'Cultivos'
+    ws.append(['Nombre', 'Tipo', 'Zona principal', 'Precio (₡)', 'Unidad', 'Inventario', 'Valor total (₡)',
+               'Meses de siembra', 'Meses de cosecha', 'Días a cosecha', 'Altitud', 'Rendimiento/ha'])
+    for c in Cultivo.objects.all():
         ws.append([
-            c.nombre,
-            c.get_tipo_display(),
-            c.region,
-            float(c.precio),
-            c.cantidad,
-            float(c.valor_total),
-            c.get_temporada_siembra_display(),
-            c.get_temporada_cosecha_display()
+            c.nombre, c.get_tipo_display(), c.region, float(c.precio) if c.precio else None, c.unidad,
+            c.cantidad, float(c.valor_total), c.meses_siembra_texto, c.meses_cosecha_texto,
+            c.dias_a_cosecha, c.altitud, float(c.rendimiento_ha) if c.rendimiento_ha else None,
         ])
-    
-    response = HttpResponse(
-        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    )
-    response['Content-Disposition'] = 'attachment; filename=cultivos.xlsx'
-    wb.save(response)
-    return response
+    respuesta = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    respuesta['Content-Disposition'] = 'attachment; filename=cultivos.xlsx'
+    wb.save(respuesta)
+    return respuesta
 
-# Calendario de siembra
-def calendario_siembra(request):
-    """Calendario de siembra por mes"""
-    cultivos = Cultivo.objects.all()
-    
-    temporada_meses = {
-        'PRIMAVERA': ['Marzo', 'Abril', 'Mayo'],
-        'VERANO': ['Junio', 'Julio', 'Agosto'],
-        'OTOÑO': ['Septiembre', 'Octubre', 'Noviembre'],
-        'INVIERNO': ['Diciembre', 'Enero', 'Febrero'],
-        'TODO_EL_AÑO': ['Todo el año']
-    }
-    
-    calendario = []
-    for cultivo in cultivos:
-        meses = temporada_meses.get(cultivo.temporada_siembra, [])
-        calendario.append({
-            'cultivo': cultivo,
-            'meses': meses,
-            'temporada': cultivo.get_temporada_siembra_display()
-        })
-    
-    context = {
-        'calendario': calendario,
-        'total_cultivos': len(calendario),
-    }
-    return render(request, 'cultivos/calendario.html', context)
 
-# Comparar cultivos
 def comparar_cultivos(request):
-    """Compara dos cultivos lado a lado"""
-    cultivo1_id = request.GET.get('cultivo1')
-    cultivo2_id = request.GET.get('cultivo2')
-    
     cultivos = Cultivo.objects.all()
-    cultivo1 = None
-    cultivo2 = None
-    
-    if cultivo1_id:
-        cultivo1 = Cultivo.objects.filter(id=cultivo1_id).first()
-    if cultivo2_id:
-        cultivo2 = Cultivo.objects.filter(id=cultivo2_id).first()
-    
-    context = {
-        'cultivos': cultivos,
-        'cultivo1': cultivo1,
-        'cultivo2': cultivo2,
-    }
-    return render(request, 'cultivos/comparar.html', context)
-
-# Registrar precio histórico
-def registrar_precio(request, cultivo_id):
-    """Registra el precio actual en el historial"""
-    cultivo = get_object_or_404(Cultivo, id=cultivo_id)
-    HistorialPrecio.objects.create(
-        cultivo=cultivo,
-        precio=cultivo.precio
-    )
-    return JsonResponse({'success': True, 'message': 'Precio registrado en historial'})
+    cultivo1 = cultivos.filter(id=request.GET.get('cultivo1')).first() if request.GET.get('cultivo1') else None
+    cultivo2 = cultivos.filter(id=request.GET.get('cultivo2')).first() if request.GET.get('cultivo2') else None
+    filas = []
+    if cultivo1 and cultivo2:
+        def fila(etiqueta, funcion):
+            filas.append((etiqueta, funcion(cultivo1), funcion(cultivo2)))
+        fila('Tipo', lambda c: c.get_tipo_display())
+        fila('Precio actual', lambda c: f'₡{c.precio:,.2f} / {c.unidad}' if c.precio else 'Sin registrar')
+        fila('Meses de siembra', lambda c: c.meses_siembra_texto)
+        fila('Meses de cosecha', lambda c: c.meses_cosecha_texto)
+        fila('Días a cosecha', lambda c: 'Perenne' if c.perenne else (c.dias_a_cosecha or '—'))
+        fila('Altitud', lambda c: c.altitud or '—')
+        fila('Rendimiento de referencia', lambda c: f'{c.rendimiento_ha:,.0f} {c.unidad}/ha' if c.rendimiento_ha else '—')
+        fila('Ingreso bruto estimado por ha', lambda c: f'₡{c.precio * c.rendimiento_ha:,.0f}'
+             if c.precio and c.rendimiento_ha else '—')
+        fila('Regiones principales', lambda c: ', '.join(
+            z.get_region_display() for z in c.zonas.all() if z.importancia == 'PRINCIPAL') or '—')
+    return render(request, 'cultivos/comparar.html', {
+        'cultivos': cultivos, 'cultivo1': cultivo1, 'cultivo2': cultivo2, 'filas': filas,
+    })

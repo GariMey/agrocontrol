@@ -3,64 +3,55 @@
 {% block titulo %}{{ titulo }}{% endblock %}
 
 {% block contenido %}
-<div class="row mb-4">
-    <div class="col">
-        <h2>
-            <i class="fas fa-leaf text-success"></i> Lista de Cultivos
-        </h2>
-        <p>Total de cultivos registrados: <strong>{{ total_cultivos }}</strong></p>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2><i class="fas fa-leaf text-success"></i> Guía de cultivos</h2>
+    <a href="{% url 'exportar_excel' %}" class="btn btn-outline-success btn-sm"><i class="fas fa-file-excel"></i> Exportar a Excel</a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            {% for campo in form %}
+            <div class="col-md-3">
+                <label class="form-label small" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                {{ campo }}
+            </div>
+            {% endfor %}
+            <div class="col-12">
+                <button class="btn btn-success btn-sm"><i class="fas fa-filter"></i> Filtrar</button>
+                <a href="{% url 'lista_cultivos' %}" class="btn btn-link btn-sm">Limpiar</a>
+                <span class="small text-muted ms-2">{{ total_cultivos }} cultivo{{ total_cultivos|pluralize }}</span>
+            </div>
+        </form>
     </div>
 </div>
 
 <div class="card">
-    <div class="card-body">
-        <div class="table-responsive">
-            <table class="table table-striped table-hover">
-                <thead class="table-success">
-                    <tr>
-                        <th>Nombre</th>
-                        <th>Tipo</th>
-                        <th>Región</th>
-                        <th>Precio (kg)</th>
-                        <th>Cantidad</th>
-                        <th>Valor Total</th>
-                        <th>Siembra</th>
-                        <th>Cosecha</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for cultivo in cultivos %}
-                    <tr>
-                        <td><strong>{{ cultivo.nombre }}</strong></td>
-                        <td>{{ cultivo.get_tipo_display }}</td>
-                        <td>{{ cultivo.region }}</td>
-                        <td class="text-success">${{ cultivo.precio }}</td>
-                        <td>{{ cultivo.cantidad }} kg</td>
-                        <td class="text-primary">${{ cultivo.valor_total }}</td>
-                        <td>
-                            <span class="badge bg-info">
-                                {{ cultivo.get_temporada_siembra_display }}
-                            </span>
-                        </td>
-                        <td>
-                            <span class="badge bg-warning">
-                                {{ cultivo.get_temporada_cosecha_display }}
-                            </span>
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="8" class="text-center">
-                            <div class="alert alert-info">
-                                No hay cultivos registrados.
-                                <a href="/admin/cultivos/cultivo/add/" class="alert-link">Agrega algunos aquí</a>
-                            </div>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead class="table-success">
+                <tr>
+                    <th>Cultivo</th><th>Tipo</th><th>Zona principal</th><th>Siembra</th><th>Cosecha</th>
+                    <th>Ciclo</th><th class="text-end">Precio actual</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in cultivos %}
+                <tr>
+                    <td><a href="{% url 'detalle_cultivo' c.pk %}"><strong>{{ c.nombre|capfirst }}</strong></a></td>
+                    <td>{{ c.get_tipo_display }}</td>
+                    <td>{{ c.region }}</td>
+                    <td><span class="badge bg-success-subtle text-success-emphasis">{{ c.meses_siembra_texto }}</span></td>
+                    <td><span class="badge bg-warning-subtle text-warning-emphasis">{{ c.meses_cosecha_texto }}</span></td>
+                    <td>{% if c.perenne %}Perenne{% elif c.dias_a_cosecha %}{{ c.dias_a_cosecha }} días{% else %}—{% endif %}</td>
+                    <td class="text-end">{% if c.precio %}₡{{ c.precio|floatformat:"2g" }} / {{ c.unidad }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-4">No hay cultivos con esos filtros.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
 </div>
+<p class="small text-muted mt-2">Para agregar o editar cultivos use el <a href="/admin/cultivos/cultivo/">panel de administración</a>.</p>
 {% endblock %}

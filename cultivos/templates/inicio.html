@@ -3,126 +3,63 @@
 {% block titulo %}{{ titulo }}{% endblock %}
 
 {% block contenido %}
+<div class="mb-4">
+    <h1 class="h2"><i class="fas fa-seedling text-success"></i> ¿Qué hago este mes?</h1>
+    <p class="lead mb-0">
+        {{ mes }} · época
+        {% if epoca == 'seca' %}<span class="badge bg-warning text-dark"><i class="fas fa-sun"></i> seca</span>
+        {% else %}<span class="badge bg-info text-dark"><i class="fas fa-cloud-rain"></i> lluviosa</span>{% endif %}
+        <small class="text-muted">(Pacífico y Valle Central; en el Caribe y la Zona Norte llueve casi todo el año)</small>
+    </p>
+</div>
+
 <div class="row mb-4">
-    <div class="col">
-        <h1 class="display-4">
-            <i class="fas fa-chart-line text-success"></i> Dashboard Agrícola
-        </h1>
-        <p class="lead">Monitoreo de cultivos, precios y temporadas</p>
-    </div>
-</div>
-
-<!-- Tarjetas de estadísticas -->
-<div class="row mb-4">
-    <div class="col-md-4 mb-3">
-        <div class="card card-stats">
-            <div class="card-body">
-                <h5 class="card-title">
-                    <i class="fas fa-seedling text-success"></i> Total Cultivos
-                </h5>
-                <h2 class="display-4">{{ total_cultivos }}</h2>
-                <p class="text-muted">Cultivos registrados</p>
+    <div class="col-md-6 mb-3">
+        <div class="card h-100 border-success">
+            <div class="card-header bg-success text-white"><i class="fas fa-seedling"></i> Se puede sembrar en {{ mes|lower }}</div>
+            <div class="list-group list-group-flush">
+                {% for c in sembrar %}
+                <a href="{% url 'detalle_cultivo' c.pk %}" class="list-group-item list-group-item-action d-flex justify-content-between">
+                    <span><strong>{{ c.nombre|capfirst }}</strong> <small class="text-muted">{{ c.region }}</small></span>
+                    <small>{% if c.perenne %}perenne{% else %}cosecha en ~{{ c.dias_a_cosecha }} días{% endif %}</small>
+                </a>
+                {% empty %}
+                <div class="list-group-item text-muted">Ningún cultivo de la guía se siembra este mes.</div>
+                {% endfor %}
             </div>
         </div>
     </div>
-    <div class="col-md-4 mb-3">
-        <div class="card card-stats">
-            <div class="card-body">
-                <h5 class="card-title">
-                    <i class="fas fa-calendar-alt text-info"></i> Temporadas
-                </h5>
-                <h2 class="display-4">4</h2>
-                <p class="text-muted">Primavera, Verano, Otoño, Invierno</p>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4 mb-3">
-        <div class="card card-stats">
-            <div class="card-body">
-                <h5 class="card-title">
-                    <i class="fas fa-chart-line text-warning"></i> Precios
-                </h5>
-                <h2 class="display-4">Actualizados</h2>
-                <p class="text-muted">Monitoreo en tiempo real</p>
+    <div class="col-md-6 mb-3">
+        <div class="card h-100 border-warning">
+            <div class="card-header bg-warning"><i class="fas fa-basket-shopping"></i> En cosecha en {{ mes|lower }}</div>
+            <div class="list-group list-group-flush">
+                {% for c in cosechar %}
+                <a href="{% url 'detalle_cultivo' c.pk %}" class="list-group-item list-group-item-action d-flex justify-content-between">
+                    <span><strong>{{ c.nombre|capfirst }}</strong></span>
+                    <small>{% if c.precio %}₡{{ c.precio|floatformat:"0g" }} / {{ c.unidad }}{% endif %}</small>
+                </a>
+                {% empty %}
+                <div class="list-group-item text-muted">Ningún cultivo de la guía está en cosecha este mes.</div>
+                {% endfor %}
             </div>
         </div>
     </div>
 </div>
 
-<!-- Tabla de cultivos recientes -->
-<div class="card">
-    <div class="card-header bg-success text-white">
-        <h5 class="mb-0">
-            <i class="fas fa-list"></i> Cultivos Recientes
-        </h5>
-    </div>
-    <div class="card-body">
-        {% if cultivos_recientes %}
-        <div class="table-responsive">
-            <table class="table table-hover">
-                <thead>
-                    <tr>
-                        <th>Nombre</th>
-                        <th>Tipo</th>
-                        <th>Región</th>
-                        <th>Precio</th>
-                        <th>Cantidad</th>
-                        <th>Temporada Siembra</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for cultivo in cultivos_recientes %}
-                    <tr>
-                        <td>{{ cultivo.nombre }}</td>
-                        <td>{{ cultivo.get_tipo_display }}</td>
-                        <td>{{ cultivo.region }}</td>
-                        <td>${{ cultivo.precio }}</td>
-                        <td>{{ cultivo.cantidad }} kg</td>
-                        <td>
-                            <span class="badge bg-success">
-                                {{ cultivo.get_temporada_siembra_display }}
-                            </span>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-        <div class="alert alert-info">
-            No hay cultivos registrados. <a href="/admin/cultivos/cultivo/add/">Agrega algunos desde el panel admin</a>
-        </div>
-        {% endif %}
-    </div>
+<h5 class="mb-3">Herramientas</h5>
+<div class="row">
+    {% url 'plan' as u %}{% include 'cultivos/_tarjeta.html' with url=u icono='fa-list-check' titulo='Plan de cultivo' texto='Indique cultivo y fecha de siembra: le doy las fechas de riego, fertilización, fumigación y cosecha.' %}
+    {% url 'calendario_siembra' as u %}{% include 'cultivos/_tarjeta.html' with url=u icono='fa-calendar-alt' titulo='Calendario' texto='Meses de siembra y cosecha de cada cultivo en Costa Rica.' %}
+    {% url 'regiones' as u %}{% include 'cultivos/_tarjeta.html' with url=u icono='fa-map-location-dot' titulo='Regiones' texto='Dónde se produce mejor cada cultivo, por región del MAG.' %}
+    {% url 'precios' as u %}{% include 'cultivos/_tarjeta.html' with url=u icono='fa-chart-column' titulo='Índice estacional' texto='En qué meses suben y bajan los precios de cada cultivo.' %}
+    {% url 'costos' as u %}{% include 'cultivos/_tarjeta.html' with url=u icono='fa-calculator' titulo='Costos y precio de venta' texto='Cuánto le cuesta producir y a cuánto debe vender para ganar.' %}
+    {% url 'proveedores' as u %}{% include 'cultivos/_tarjeta.html' with url=u icono='fa-store' titulo='Proveedores y laboratorios' texto='Semillas, agroquímicos registrados y análisis de suelo.' %}
 </div>
 
-<!-- Guía de temporadas -->
-<div class="row mt-4">
-    <div class="col-md-6">
-        <div class="card bg-light">
-            <div class="card-body">
-                <h5><i class="fas fa-calendar-alt text-success"></i> Mejor época para sembrar</h5>
-                <ul class="list-unstyled">
-                    <li>🌸 <strong>Primavera:</strong> Tomates, maíz, frijoles</li>
-                    <li>☀️ <strong>Verano:</strong> Sandía, melón, pepino</li>
-                    <li>🍂 <strong>Otoño:</strong> Brócoli, coliflor, zanahoria</li>
-                    <li>❄️ <strong>Invierno:</strong> Lechuga, espinaca, acelga</li>
-                </ul>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-6">
-        <div class="card bg-light">
-            <div class="card-body">
-                <h5><i class="fas fa-chart-line text-success"></i> Consejos para agricultores</h5>
-                <ul>
-                    <li>Monitorea los precios semanalmente</li>
-                    <li>Rotación de cultivos por temporada</li>
-                    <li>Usa fertilizantes orgánicos</li>
-                    <li>Registra todas tus cosechas</li>
-                </ul>
-            </div>
-        </div>
-    </div>
+{% if total_precios == 0 %}
+<div class="alert alert-info mt-3">
+    <i class="fas fa-circle-info"></i> Todavía no hay precios históricos. Para ver el índice estacional,
+    <a href="{% url 'precios' %}" class="alert-link">registre o importe precios</a> (por ejemplo, los del PIMA-CENADA).
 </div>
+{% endif %}
 {% endblock %}

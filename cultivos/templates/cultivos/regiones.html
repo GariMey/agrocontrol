@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block titulo %}Regiones productoras - AgroControl{% endblock %}
+
+{% block contenido %}
+<h2><i class="fas fa-map-location-dot text-success"></i> ¿Dónde se produce mejor cada cultivo?</h2>
+<p class="text-muted">Zonas de producción por región del MAG. "Principal" indica las zonas con mayor producción y mejores condiciones.</p>
+
+<div class="row">
+    {% for nombre, zonas in regiones %}
+    <div class="col-lg-6 mb-3">
+        <div class="card h-100">
+            <div class="card-header bg-success text-white"><strong>{{ nombre }}</strong></div>
+            <ul class="list-group list-group-flush">
+                {% for z in zonas %}
+                <li class="list-group-item">
+                    <a href="{% url 'detalle_cultivo' z.cultivo.pk %}"><strong>{{ z.cultivo.nombre|capfirst }}</strong></a>
+                    {% if z.importancia == 'SECUNDARIA' %}<span class="badge bg-secondary">Secundaria</span>{% endif %}
+                    {% if z.cantones %}<div class="small text-muted">{{ z.cantones }}</div>{% endif %}
+                </li>
+                {% empty %}
+                <li class="list-group-item text-muted small">Sin cultivos registrados en esta región.</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

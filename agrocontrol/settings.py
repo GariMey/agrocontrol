@@ -1,18 +1,32 @@
 import os
 from pathlib import Path
 
+import dj_database_url
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = 'django-insecure-wh=0hyc3+_6#ptbj1&zsw2wmt21b_db7i#bz2mu7k5h_4(4yfi'
-DEBUG = False
+# En Render la variable RENDER existe siempre; localmente no.
+EN_RENDER = 'RENDER' in os.environ
 
-# ✅ Configuración CORREGIDA para Render
-ALLOWED_HOSTS = [
-    'agrocontrol-1fms.onrender.com',
-    '*.onrender.com',
-    '127.0.0.1',
-    'localhost',
-]
+SECRET_KEY = os.environ.get(
+    'SECRET_KEY',
+    'django-insecure-solo-para-desarrollo-local-no-usar-en-produccion',
+)
+DEBUG = os.environ.get('DEBUG', 'False' if EN_RENDER else 'True').lower() == 'true'
+
+ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '.onrender.com']
+RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+# Render termina HTTPS en su proxy: sin esto el login del admin falla por CSRF.
+CSRF_TRUSTED_ORIGINS = ['https://*.onrender.com']
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+if EN_RENDER:
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -55,12 +69,20 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'agrocontrol.wsgi.application'
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+# PostgreSQL si existe DATABASE_URL (Render); SQLite en local.
+if os.environ.get('DATABASE_URL'):
+    DATABASES = {
+        'default': dj_database_url.parse(
+            os.environ['DATABASE_URL'], conn_max_age=600, conn_health_checks=True
+        )
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
@@ -69,13 +91,18 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
-LANGUAGE_CODE = 'es-es'
+LANGUAGE_CODE = 'es'
+
+LOGIN_URL = 'admin:login'
 TIME_ZONE = 'America/Costa_Rica'
 USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+}
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

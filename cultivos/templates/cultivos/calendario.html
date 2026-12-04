@@ -1,38 +1,58 @@
 {% extends 'base.html' %}
-{% block titulo %}Calendario de Siembra - AgroControl{% endblock %}
+{% block titulo %}Calendario de siembra y cosecha - AgroControl{% endblock %}
 
 {% block contenido %}
-<h2><i class="fas fa-calendar-alt text-success"></i> Calendario de Siembra</h2>
-<p class="text-muted">Guía de siembra por temporada</p>
+<h2><i class="fas fa-calendar-alt text-success"></i> Calendario de siembra y cosecha</h2>
+<p class="text-muted">Meses recomendados para Costa Rica. El mes actual está recuadrado.</p>
 
-<div class="row">
-    {% for item in calendario %}
-    <div class="col-md-4 mb-3">
-        <div class="card h-100">
-            <div class="card-header bg-success text-white">
-                <h5 class="mb-0">{{ item.cultivo.nombre }}</h5>
-            </div>
-            <div class="card-body">
-                <p><strong>Tipo:</strong> {{ item.cultivo.get_tipo_display }}</p>
-                <p><strong>Temporada:</strong> 
-                    <span class="badge bg-info">{{ item.temporada }}</span>
-                </p>
-                <p><strong>Mejor época:</strong></p>
-                <div class="d-flex flex-wrap gap-1">
-                    {% for mes in item.meses %}
-                    <span class="badge bg-success">{{ mes }}</span>
-                    {% endfor %}
-                </div>
-                {% if item.cultivo.descripcion %}
-                <p class="mt-2"><small>{{ item.cultivo.descripcion|truncatechars:80 }}</small></p>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-    {% empty %}
-    <div class="col-12">
-        <div class="alert alert-info">No hay cultivos registrados</div>
-    </div>
-    {% endfor %}
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3"><label class="form-label small">Tipo</label>{{ form.tipo }}</div>
+    <div class="col-md-3"><label class="form-label small">Región</label>{{ form.region }}</div>
+    <div class="col-md-3"><button class="btn btn-success btn-sm"><i class="fas fa-filter"></i> Filtrar</button>
+        <a href="{% url 'calendario_siembra' %}" class="btn btn-link btn-sm">Limpiar</a></div>
+</form>
+
+<div class="leyenda mb-2">
+    <span class="cal"><span class="s">S</span></span> Siembra
+    <span class="cal"><span class="c">C</span></span> Cosecha
+    <span class="cal"><span class="sc">S·C</span></span> Ambas
+    <span class="epoca-seca border">Época seca</span>
+    <span class="epoca-lluviosa border">Época lluviosa</span>
 </div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-bordered mb-0 cal">
+            <thead>
+                <tr>
+                    <th class="nombre">Cultivo</th>
+                    {% for m in encabezado %}
+                    <th class="epoca-{{ m.epoca }}{% if m.actual %} actual{% endif %}" title="Época {{ m.epoca }}">{{ m.nombre }}</th>
+                    {% endfor %}
+                    <th>Ciclo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in filas %}
+                <tr>
+                    <td class="nombre"><a href="{% url 'detalle_cultivo' fila.cultivo.pk %}">{{ fila.cultivo.nombre|capfirst }}</a></td>
+                    {% for c in fila.celdas %}
+                    <td class="{% if c.siembra and c.cosecha %}sc{% elif c.siembra %}s{% elif c.cosecha %}c{% endif %}{% if c.actual %} actual{% endif %}">
+                        {% if c.siembra and c.cosecha %}S·C{% elif c.siembra %}S{% elif c.cosecha %}C{% endif %}
+                    </td>
+                    {% endfor %}
+                    <td class="small text-nowrap">{% if fila.cultivo.perenne %}Perenne{% elif fila.cultivo.dias_a_cosecha %}{{ fila.cultivo.dias_a_cosecha }} d{% endif %}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="14" class="text-muted py-4">No hay cultivos con esos filtros.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<p class="small text-muted mt-2">
+    Época seca: diciembre a abril; lluviosa: mayo a noviembre, con el "veranillo de San Juan" en julio.
+    En el Caribe y la Zona Norte llueve casi todo el año. Hortalizas como zanahoria, repollo y lechuga se siembran
+    todo el año en zonas altas, con riego en época seca.
+</p>
 {% endblock %}

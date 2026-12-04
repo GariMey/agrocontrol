@@ -1,0 +1,6 @@
+{% if labor.tipo == 'RIEGO' %}<span class="badge bg-info text-dark"><i class="fas fa-droplet"></i> {{ labor.get_tipo_display }}</span>
+{% elif labor.tipo == 'FUMIGACION' %}<span class="badge bg-danger"><i class="fas fa-spray-can"></i> {{ labor.get_tipo_display }}</span>
+{% elif labor.tipo == 'FERTILIZACION' %}<span class="badge bg-success"><i class="fas fa-flask"></i> {{ labor.get_tipo_display }}</span>
+{% elif labor.tipo == 'COSECHA' %}<span class="badge bg-warning text-dark"><i class="fas fa-basket-shopping"></i> {{ labor.get_tipo_display }}</span>
+{% elif labor.tipo == 'SIEMBRA' %}<span class="badge bg-success-subtle text-success-emphasis"><i class="fas fa-seedling"></i> {{ labor.get_tipo_display }}</span>
+{% else %}<span class="badge bg-secondary"><i class="fas fa-tractor"></i> {{ labor.get_tipo_display }}</span>{% endif %}

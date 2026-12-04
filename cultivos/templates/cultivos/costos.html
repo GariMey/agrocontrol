@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{% block titulo %}Costos de producción y precio de venta - AgroControl{% endblock %}
+
+{% block contenido %}
+<h2><i class="fas fa-calculator text-success"></i> Costos de producción y precio de venta</h2>
+<p class="text-muted">Anote lo que gasta en todo el ciclo para el área sembrada. Le digo cuánto le cuesta producir cada unidad y a cuánto debe vender.</p>
+
+<form method="get">
+<div class="card mb-3">
+    <div class="card-header">1. Cultivo y producción</div>
+    <div class="card-body row g-2">
+        <div class="col-md-4"><label class="form-label small">{{ form.cultivo.label }}</label>{{ form.cultivo }}</div>
+        <div class="col-md-2"><label class="form-label small">{{ form.area_ha.label }}</label>{{ form.area_ha }}</div>
+        <div class="col-md-3"><label class="form-label small">{{ form.rendimiento_ha.label }}</label>{{ form.rendimiento_ha }}
+            <div class="form-text" id="ayuda-rend">{{ form.rendimiento_ha.help_text }}</div></div>
+        <div class="col-md-3"><label class="form-label small">{{ form.merma_pct.label }}</label>{{ form.merma_pct }}</div>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-header">2. Costos del ciclo completo (₡, para toda el área)</div>
+    <div class="card-body row g-2">
+        {% for campo in form.rubros %}
+        <div class="col-md-3 col-6"><label class="form-label small">{{ campo.label }}</label>{{ campo }}</div>
+        {% endfor %}
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-body row g-2 align-items-end">
+        <div class="col-md-3"><label class="form-label small">{{ form.margen_pct.label }}</label>{{ form.margen_pct }}</div>
+        <div class="col-md-3"><button class="btn btn-success w-100"><i class="fas fa-calculator"></i> Calcular</button></div>
+        {% if form.errors %}<div class="col-12 text-danger small">{{ form.errors }}</div>{% endif %}
+    </div>
+</div>
+</form>
+
+{% if resultado.error %}
+<div class="alert alert-warning">{{ resultado.error }}</div>
+{% elif resultado %}
+<h4 class="mt-4">Resultado para {{ cultivo.nombre|lower }}</h4>
+<div class="row mb-3">
+    <div class="col-md-3 col-6 mb-2"><div class="card card-stats h-100"><div class="card-body">
+        <small class="text-muted">Costo total</small><div class="h5 mb-0">₡{{ resultado.costo_total|floatformat:"0g" }}</div></div></div></div>
+    <div class="col-md-3 col-6 mb-2"><div class="card card-stats h-100"><div class="card-body">
+        <small class="text-muted">Producción vendible</small><div class="h5 mb-0">{{ resultado.produccion|floatformat:"0g" }} {{ cultivo.unidad }}</div>
+        <small>{{ resultado.rendimiento|floatformat:"0g" }} {{ cultivo.unidad }}/ha menos pérdidas</small></div></div></div>
+    <div class="col-md-3 col-6 mb-2"><div class="card card-stats h-100" style="border-left-color:#c0392b"><div class="card-body">
+        <small class="text-muted">Precio mínimo (no pierde)</small><div class="h5 mb-0">₡{{ resultado.costo_unitario|floatformat:"2g" }} / {{ cultivo.unidad }}</div></div></div></div>
+    <div class="col-md-3 col-6 mb-2"><div class="card card-stats h-100"><div class="card-body bg-success-subtle">
+        <small class="text-muted">Precio sugerido de venta</small><div class="h5 mb-0">₡{{ resultado.precio_sugerido|floatformat:"2g" }} / {{ cultivo.unidad }}</div>
+        <small>con {{ form.cleaned_data.margen_pct|floatformat }} % de ganancia</small></div></div></div>
+</div>
+
+{% if resultado.precio_actual %}
+<div class="alert {% if resultado.ganancia_actual >= 0 %}alert-success{% else %}alert-danger{% endif %}">
+    Al precio actual registrado (₡{{ resultado.precio_actual|floatformat:"2g" }} / {{ cultivo.unidad }})
+    {% if resultado.ganancia_actual >= 0 %}ganaría <strong>₡{{ resultado.ganancia_actual|floatformat:"0g" }}</strong> ({{ resultado.margen_actual }} % sobre el costo).
+    {% else %}perdería <strong>₡{{ resultado.ganancia_actual|floatformat:"0g"|cut:"-" }}</strong>. Busque reducir costos o vender en meses de mejor precio.{% endif %}
+</div>
+{% endif %}
+
+<div class="row">
+    <div class="col-lg-5 mb-3">
+        <div class="card h-100">
+            <div class="card-header">¿En qué se va el dinero?</div>
+            <table class="table table-sm mb-0">
+                {% for etiqueta, valor, pct in resultado.rubros %}
+                <tr><td>{{ etiqueta }}</td><td class="text-end">₡{{ valor|floatformat:"0g" }}</td>
+                    <td style="width:35%"><div class="progress" style="height:8px" role="progressbar" aria-label="{{ pct|floatformat:0 }} %">
+                        <div class="progress-bar bg-success" style="width: {{ pct|floatformat:0 }}%"></div></div></td>
+                    <td class="text-end small">{{ pct|floatformat:0 }} %</td></tr>
+                {% endfor %}
+            </table>
+        </div>
+    </div>
+    <div class="col-lg-7 mb-3">
+        <div class="card h-100">
+            <div class="card-header">¿En qué mes conviene vender? (según el índice estacional)</div>
+            {% if resultado.meses %}
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Mes</th><th class="text-end">Precio promedio</th><th class="text-end">Ganancia estimada</th><th></th></tr></thead>
+                {% for m in resultado.meses %}
+                <tr>
+                    <td>{{ m.nombre }}</td>
+                    {% if m.precio %}
+                    <td class="text-end">₡{{ m.precio|floatformat:"0g" }}</td>
+                    <td class="text-end {% if m.ganancia < 0 %}text-danger{% endif %}">₡{{ m.ganancia|floatformat:"0g" }}</td>
+                    <td>{% if m.cubre_margen %}<span class="badge bg-success"><i class="fas fa-check"></i> Buen precio</span>
+                        {% elif m.cubre_costos %}<span class="badge bg-warning text-dark">Cubre costos</span>
+                        {% else %}<span class="badge bg-danger"><i class="fas fa-xmark"></i> Pérdida</span>{% endif %}</td>
+                    {% else %}<td colspan="3" class="text-muted small">sin datos</td>{% endif %}
+                </tr>
+                {% endfor %}
+            </table>
+            {% else %}
+            <div class="card-body text-muted">
+                No hay precios históricos de este cultivo. <a href="{% url 'precios' %}?cultivo={{ cultivo.pk }}">Registre o importe precios</a> para ver en qué meses conviene vender.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
