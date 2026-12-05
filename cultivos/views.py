@@ -3,6 +3,7 @@ import csv
 from collections import Counter
 
 import openpyxl
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Avg, Max, Sum
@@ -10,8 +11,10 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from . import cenada
 from .constantes import MESES, NOMBRE_MES, REGIONES, epoca
 from .forms import (
     CostosForm, FiltroCultivosForm, FiltroProveedoresForm, ImportarPreciosForm, PlanForm,
@@ -154,7 +157,26 @@ def precios(request):
         'historial': cultivo.historial_precios.all()[:20] if cultivo else [],
         'form_precio': RegistrarPrecioForm(initial={'cultivo': cultivo, 'fecha': timezone.localdate()}),
         'form_importar': ImportarPreciosForm(),
+        'ultima_cenada': HistorialPrecio.objects.filter(fuente=cenada.FUENTE).order_by('-fecha').first(),
+        'cenada_url': settings.CENADA_API_URL,
     })
+
+
+@login_required
+@require_POST
+def sincronizar_cenada(request):
+    resumen = cenada.sincronizar()
+    if resumen['nuevos']:
+        messages.success(request, f"Se descargaron {resumen['nuevos']} precios nuevos del CENADA "
+                                  f"para {resumen['cultivos']} cultivos.")
+    elif not resumen['avisos']:
+        messages.info(request, 'Los precios del CENADA ya estaban al día.')
+    for aviso in resumen['avisos']:
+        messages.warning(request, aviso)
+    siguiente = request.POST.get('siguiente', '')
+    if not url_has_allowed_host_and_scheme(siguiente, allowed_hosts={request.get_host()}):
+        siguiente = reverse('precios')
+    return redirect(siguiente)
 
 
 @login_required

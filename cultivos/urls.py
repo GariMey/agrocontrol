@@ -12,6 +12,7 @@ urlpatterns = [
     path('regiones/', views.regiones, name='regiones'),
     path('precios/', views.precios, name='precios'),
     path('precios/registrar/', views.registrar_precio, name='registrar_precio'),
+    path('precios/sincronizar/', views.sincronizar_cenada, name='sincronizar_cenada'),
     path('precios/importar/', views.importar_precios_view, name='importar_precios'),
     path('precios/plantilla.csv', views.plantilla_precios, name='plantilla_precios'),
     path('costos/', views.costos, name='costos'),

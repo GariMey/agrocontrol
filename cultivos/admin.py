@@ -54,6 +54,7 @@ class CultivoAdmin(admin.ModelAdmin):
             'meses_siembra', 'meses_cosecha', 'perenne', 'dias_a_cosecha', 'altitud', 'rendimiento_ha',
             'riego', 'fertilizacion', 'plagas',
         ]}),
+        ('Precios del CENADA', {'fields': ['cenada_producto']}),
     ]
 
     @admin.display(description='Siembra')

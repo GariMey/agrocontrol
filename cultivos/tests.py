@@ -132,3 +132,63 @@ class VistasTests(GuiaTestCase):
         self.client.login(username='admin', password='clave-segura-123')
         self.client.post(reverse('registrar_precio'), datos)
         self.assertEqual(HistorialPrecio.objects.count(), 1)
+
+
+class CenadaTests(GuiaTestCase):
+    """La API se simula: las pruebas no dependen de internet."""
+
+    def _respuesta(self, status, datos):
+        from unittest.mock import Mock
+        return Mock(status_code=status, json=Mock(return_value=datos))
+
+    def _serie(self, unidad, peso_kg, puntos):
+        return {'series': [{'producto': 'X', 'producto_slug': 'x', 'unidad': unidad, 'peso_kg': peso_kg,
+                            'n': len(puntos), 'puntos': puntos}]}
+
+    def test_sincroniza_por_kg_sin_duplicar(self):
+        from unittest.mock import patch
+        from . import cenada
+        puntos = [
+            {'fecha_plaza': '2026-11-23', 'promedio': 23000, 'precio_por_kg': 511.11, 'requiere_revision': False},
+            {'fecha_plaza': '2026-11-24', 'promedio': 22500, 'precio_por_kg': 500.0, 'requiere_revision': False},
+            {'fecha_plaza': '2026-11-25', 'promedio': 1, 'precio_por_kg': 1, 'requiere_revision': True},
+        ]
+        papa = Cultivo.objects.get(nombre='Papa')
+        with patch('cultivos.cenada.requests.get',
+                   return_value=self._respuesta(200, self._serie('Malla (45 kg)', 45, puntos))) as get:
+            self.assertEqual(cenada.sincronizar_cultivo(papa), (2, ''))
+            papa.refresh_from_db()
+            self.assertEqual(papa.precio, Decimal('500.00'))
+            # Segunda vez pide solo desde el día siguiente y no duplica
+            cenada.sincronizar_cultivo(papa)
+            self.assertEqual(get.call_args.kwargs['params']['fecha_inicio'], '2026-11-25')
+        self.assertEqual(papa.historial_precios.count(), 2)
+
+    def test_unidad_incompatible_avisa(self):
+        from unittest.mock import patch
+        from . import cenada
+        self.cebolla.unidad = 'saco'
+        puntos = [{'fecha_plaza': '2026-11-23', 'promedio': 250, 'precio_por_kg': None, 'requiere_revision': False}]
+        with patch('cultivos.cenada.requests.get', return_value=self._respuesta(200, self._serie('Unidad', None, puntos))):
+            nuevos, aviso = cenada.sincronizar_cultivo(self.cebolla)
+        self.assertEqual(nuevos, 0)
+        self.assertIn('Cambie la unidad', aviso)
+
+    def test_api_caida_no_rompe(self):
+        import requests
+        from unittest.mock import patch
+        from . import cenada
+        with patch('cultivos.cenada.requests.get', side_effect=requests.ConnectionError):
+            resumen = cenada.sincronizar()
+        self.assertEqual(resumen['nuevos'], 0)
+        self.assertEqual(len(resumen['avisos']), 1)  # se detiene al primer fallo de conexión
+
+    def test_boton_requiere_login_y_redirige_seguro(self):
+        from unittest.mock import patch
+        url = reverse('sincronizar_cenada')
+        self.assertEqual(self.client.post(url).status_code, 302)
+        User.objects.create_superuser('admin', 'a@a.com', 'clave-segura-123')
+        self.client.login(username='admin', password='clave-segura-123')
+        with patch('cultivos.cenada.sincronizar', return_value={'nuevos': 0, 'cultivos': 0, 'avisos': []}):
+            respuesta = self.client.post(url, {'siguiente': 'https://otro-sitio.com/'})
+        self.assertEqual(respuesta.url, reverse('precios'))

@@ -40,6 +40,16 @@ class Command(BaseCommand):
                 cambios = [c for c in CAMPOS_GUIA if c in datos and not getattr(cultivo, c) and datos[c]]
                 for campo in cambios:
                     setattr(cultivo, campo, datos[campo])
+                # Vincular con el CENADA. La unidad solo se ajusta si aún no hay precios
+                # registrados, para no mezclar precios de unidades distintas.
+                if not cultivo.cenada_producto and datos.get('cenada_producto'):
+                    cultivo.cenada_producto = datos['cenada_producto']
+                    cambios.append('cenada_producto')
+                    unidad = datos.get('unidad', 'kg')
+                    if cultivo.unidad != unidad and not cultivo.historial_precios.exists():
+                        cultivo.unidad = unidad
+                        cultivo.rendimiento_ha = datos.get('rendimiento_ha')
+                        cambios = list({*cambios, 'unidad', 'rendimiento_ha'})
                 if cambios:
                     cultivo.save(update_fields=cambios)
                     completados += 1

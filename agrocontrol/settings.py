@@ -94,6 +94,9 @@ AUTH_PASSWORD_VALIDATORS = [
 LANGUAGE_CODE = 'es'
 
 LOGIN_URL = 'admin:login'
+
+# API de precios mayoristas del CENADA
+CENADA_API_URL = os.environ.get('CENADA_API_URL', 'https://cenada-api-ycxl.onrender.com')
 TIME_ZONE = 'America/Costa_Rica'
 USE_I18N = True
 USE_TZ = True

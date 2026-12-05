@@ -17,7 +17,7 @@ SFE = 'Use solo productos registrados ante el SFE para este cultivo y respete el
 
 CULTIVOS = [
     {
-        'nombre': 'cebolla', 'tipo': 'VERDURA', 'region': 'Cartago',
+        'nombre': 'cebolla', 'cenada_producto': 'cebolla-seca-amarilla-suelta', 'tipo': 'VERDURA', 'region': 'Cartago',
         'precio': '500.00', 'cantidad': 35788, 'unidad': 'kg',
         'meses_siembra': [11, 12, 1, 2], 'meses_cosecha': [3, 4, 5, 6],
         'dias_a_cosecha': 130, 'altitud': '1200–2500 msnm',
@@ -42,7 +42,7 @@ CULTIVOS = [
         ],
     },
     {
-        'nombre': 'Papa', 'tipo': 'TUBERCULO', 'region': 'Cartago',
+        'nombre': 'Papa', 'cenada_producto': 'papa-blanca-primera', 'tipo': 'TUBERCULO', 'region': 'Cartago',
         'precio': '700.00', 'cantidad': 1679, 'unidad': 'kg',
         'meses_siembra': [3, 4, 5, 8, 9], 'meses_cosecha': [6, 7, 8, 11, 12, 1],
         'dias_a_cosecha': 110, 'altitud': '1400–3000 msnm',
@@ -95,7 +95,7 @@ CULTIVOS = [
         ],
     },
     {
-        'nombre': 'Zanahoria', 'tipo': 'VERDURA', 'region': 'Cartago (Oreamuno, Zarcero)',
+        'nombre': 'Zanahoria', 'cenada_producto': 'zanahoria-primera', 'tipo': 'VERDURA', 'region': 'Cartago (Oreamuno, Zarcero)',
         'precio': '500.00', 'cantidad': 45000, 'unidad': 'kg',
         'meses_siembra': TODO_EL_ANO, 'meses_cosecha': TODO_EL_ANO,
         'dias_a_cosecha': 110, 'altitud': '1400–3000 msnm',
@@ -178,7 +178,7 @@ CULTIVOS = [
     },
     {
         'nombre': 'Naranja', 'tipo': 'FRUTA', 'region': 'San Carlos, Zona Norte',
-        'precio': '400.00', 'cantidad': 70000, 'unidad': 'kg', 'perenne': True,
+        'precio': '400.00', 'cantidad': 70000, 'unidad': 'Unidad', 'cenada_producto': 'naranja-dulce', 'perenne': True,
         'meses_siembra': [5, 6], 'meses_cosecha': [10, 11, 12, 1, 2, 3],
         'altitud': '0–1200 msnm',
         'riego': 'Riego en época seca para plantaciones jóvenes y durante floración y cuaje.',
@@ -198,7 +198,7 @@ CULTIVOS = [
     },
     # ---- Cultivos comunes agregados a la guía ----
     {
-        'nombre': 'Tomate', 'tipo': 'VERDURA', 'region': 'Valle Central Occidental',
+        'nombre': 'Tomate', 'cenada_producto': 'tomate-primera', 'tipo': 'VERDURA', 'region': 'Valle Central Occidental',
         'unidad': 'kg', 'meses_siembra': [11, 12, 1, 2], 'meses_cosecha': [2, 3, 4, 5],
         'dias_a_cosecha': 75, 'altitud': '0–1800 msnm',
         'rendimiento_ha': 45000,
@@ -224,9 +224,8 @@ CULTIVOS = [
     },
     {
         'nombre': 'Chile dulce', 'tipo': 'VERDURA', 'region': 'Valle Central Occidental',
-        'unidad': 'kg', 'meses_siembra': [11, 12, 1, 2], 'meses_cosecha': [2, 3, 4, 5, 6],
+        'unidad': 'Caja plástica', 'cenada_producto': 'chile-dulce-primera', 'meses_siembra': [11, 12, 1, 2], 'meses_cosecha': [2, 3, 4, 5, 6],
         'dias_a_cosecha': 90, 'altitud': '0–1800 msnm',
-        'rendimiento_ha': 25000,
         'riego': 'Riego por goteo; cada 2 días en época seca. Sensible al encharcamiento.',
         'fertilizacion': 'Fertilización de fondo y aplicaciones cada 15 días; más potasio en fructificación.',
         'plagas': 'Picudo del chile (perfora el fruto), trips, ácaros, mosca blanca y antracnosis. ' + SFE,
@@ -273,7 +272,7 @@ CULTIVOS = [
         ],
     },
     {
-        'nombre': 'Yuca', 'tipo': 'TUBERCULO', 'region': 'Zona Norte',
+        'nombre': 'Yuca', 'cenada_producto': 'yuca-parafinada', 'tipo': 'TUBERCULO', 'region': 'Zona Norte',
         'unidad': 'kg', 'meses_siembra': [4, 5, 6, 7, 8, 9, 10], 'meses_cosecha': TODO_EL_ANO,
         'dias_a_cosecha': 300, 'altitud': '0–800 msnm',
         'rendimiento_ha': 20000,
@@ -297,9 +296,9 @@ CULTIVOS = [
     },
     {
         'nombre': 'Piña', 'tipo': 'FRUTA', 'region': 'Zona Norte, Caribe',
-        'unidad': 'kg', 'meses_siembra': TODO_EL_ANO, 'meses_cosecha': TODO_EL_ANO,
+        'unidad': 'Unidad', 'cenada_producto': 'pina-mediana', 'meses_siembra': TODO_EL_ANO, 'meses_cosecha': TODO_EL_ANO,
         'dias_a_cosecha': 450, 'altitud': '0–600 msnm',
-        'rendimiento_ha': 90000,
+        'rendimiento_ha': 60000,  # frutas por hectárea
         'descripcion': 'Se produce todo el año gracias a la inducción floral (forza).',
         'riego': 'Generalmente sin riego en el Caribe y la Zona Norte. Lo importante es el drenaje: camas altas y canales.',
         'fertilizacion': 'Aplicaciones cada 3–4 semanas hasta la inducción floral, según análisis de suelo (pH ideal 4,5–5,5).',
@@ -321,7 +320,7 @@ CULTIVOS = [
     },
     {
         'nombre': 'Plátano', 'tipo': 'FRUTA', 'region': 'Caribe (Talamanca)',
-        'unidad': 'racimo', 'perenne': True,
+        'unidad': 'Unidad', 'perenne': True, 'cenada_producto': 'platano-primera-verde-y-maduro',
         'meses_siembra': [5, 6, 7], 'meses_cosecha': TODO_EL_ANO,
         'altitud': '0–800 msnm',
         'descripcion': 'Primera cosecha a los 11–14 meses; después produce de forma continua.',
@@ -343,7 +342,7 @@ CULTIVOS = [
         ],
     },
     {
-        'nombre': 'Repollo', 'tipo': 'VERDURA', 'region': 'Cartago',
+        'nombre': 'Repollo', 'cenada_producto': 'repollo-verde', 'tipo': 'VERDURA', 'region': 'Cartago',
         'unidad': 'kg', 'meses_siembra': TODO_EL_ANO, 'meses_cosecha': TODO_EL_ANO,
         'dias_a_cosecha': 90, 'altitud': '1200–3000 msnm',
         'rendimiento_ha': 40000,
@@ -368,9 +367,9 @@ CULTIVOS = [
     },
     {
         'nombre': 'Lechuga', 'tipo': 'VERDURA', 'region': 'Cartago, Zarcero',
-        'unidad': 'kg', 'meses_siembra': TODO_EL_ANO, 'meses_cosecha': TODO_EL_ANO,
+        'unidad': 'Unidad', 'cenada_producto': 'lechuga-americana', 'meses_siembra': TODO_EL_ANO, 'meses_cosecha': TODO_EL_ANO,
         'dias_a_cosecha': 60, 'altitud': '1200–3000 msnm',
-        'rendimiento_ha': 25000,
+        'rendimiento_ha': 50000,  # cabezas por hectárea
         'riego': 'Riegos ligeros y frecuentes (cada 2 días en época seca); evite mojar el follaje al atardecer.',
         'fertilizacion': 'Fertilización de fondo y nitrógeno a los 15–25 días.',
         'plagas': 'Áfidos y babosas; Sclerotinia y mildiu (Bremia) con lluvia. ' + SFE,

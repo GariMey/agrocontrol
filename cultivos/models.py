@@ -40,6 +40,12 @@ class Cultivo(models.Model):
     fertilizacion = models.TextField('Recomendaciones de fertilización', blank=True)
     plagas = models.TextField('Plagas, enfermedades y fumigación', blank=True)
 
+    cenada_producto = models.CharField(
+        'Producto en el CENADA', max_length=100, blank=True,
+        help_text='Slug del producto en la API del CENADA (p. ej. papa-blanca-primera). '
+                  'Vacío si el CENADA no lo cotiza.',
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
