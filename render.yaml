@@ -1,7 +1,3 @@
-databases:
-  - name: agrocontrol-db
-    plan: free
-
 services:
   - type: web
     name: agrocontrol
@@ -16,7 +12,13 @@ services:
         value: "False"
       - key: PYTHON_VERSION
         value: "3.12.10"
+      # Conexión a PostgreSQL (Render, Neon u otro). Se configura a mano en el panel.
       - key: DATABASE_URL
-        fromDatabase:
-          name: agrocontrol-db
-          property: connectionString
+        sync: false
+      # Usuario del admin que crea build.sh (el plan gratis no tiene Shell)
+      - key: DJANGO_SUPERUSER_USERNAME
+        sync: false
+      - key: DJANGO_SUPERUSER_EMAIL
+        sync: false
+      - key: DJANGO_SUPERUSER_PASSWORD
+        sync: false
