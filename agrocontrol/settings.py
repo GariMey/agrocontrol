@@ -76,6 +76,10 @@ if os.environ.get('DATABASE_URL'):
             os.environ['DATABASE_URL'], conn_max_age=600, conn_health_checks=True
         )
     }
+    # Neon: la URL con "-pooler" pasa por PgBouncer en modo transacción, que no
+    # admite cursores del lado del servidor.
+    if '-pooler' in os.environ['DATABASE_URL']:
+        DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
 else:
     DATABASES = {
         'default': {
